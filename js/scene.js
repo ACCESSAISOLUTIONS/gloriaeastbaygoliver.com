@@ -180,6 +180,12 @@ addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { tx = e.c
 // partner logos: same endless slide as accessaisolutions.io, 32 pixels a second
 const logos = document.getElementById('clients-track'), set = [...logos.children]; let slid = 0;
 if (!calm) for (let k = 0; k < 2; k++) set.forEach(i => { const c = i.cloneNode(); c.alt = ''; c.setAttribute('aria-hidden', 'true'); logos.append(c); });
+// phones have no hover: the logo under the finger shows its color, and keeps it for a moment after
+let lit, unlit;
+const light = i => { clearTimeout(unlit); if (i !== lit) { lit?.classList.remove('lit'); i?.classList.add('lit'); lit = i; } };
+const touchLogo = e => { const t = e.touches[0], i = document.elementFromPoint(t.clientX, t.clientY)?.closest('#clients-track img'); if (i) light(i); };
+logos.addEventListener('touchstart', touchLogo, { passive: true }); logos.addEventListener('touchmove', touchLogo, { passive: true });
+for (const n of ['touchend', 'touchcancel']) logos.addEventListener(n, () => { clearTimeout(unlit); unlit = setTimeout(light, 1500); });
 function slideLogos(dt) { if (calm) return; const w = logos.children[set.length].offsetLeft - set[0].offsetLeft; if (w > 0) slid = (slid + dt * 32) % w; logos.style.transform = `translate3d(${-slid}px,0,0)`; }
 
 // the About photo never stops: it swings from side to side, tips and floats, and a soft glare crosses it every 5 seconds

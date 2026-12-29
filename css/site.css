@@ -52,6 +52,7 @@ h1 span:nth-child(1){animation-delay:.75s}h1 span:nth-child(2){animation-delay:.
 .clients img{height:clamp(56px,15vw,96px);width:auto;max-width:none;flex:none;margin-right:clamp(44px,6vw,64px);opacity:.45;filter:grayscale(1) brightness(1.25);transition:opacity .2s,filter .2s}
 .clients img.original{border-radius:8px}.clients img.wide{height:clamp(30px,8vw,52px)}
 @media(hover:hover){.clients img:hover{opacity:.9;filter:none}}
+.clients img.lit{opacity:.9;filter:none}.clients img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .about{background:var(--black);color:#fff;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,96px);padding:0 max(5vw,20px)}
 .frame{position:sticky;top:0;height:100vh;display:grid;place-items:center}
 .turn{perspective:1300px;position:relative;z-index:2;display:grid;place-items:center;height:100%;width:100%}
