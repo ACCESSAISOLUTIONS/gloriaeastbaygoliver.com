@@ -164,6 +164,7 @@ try { if (T) start3d(); } catch (e) { draw3d = null; cv.style.display = 'none'; 
 
 /* ---------- scroll-driven motion ---------- */
 const $ = q => document.querySelector(q);
+if ($('.story')) { // the home page
 const split = el => { const kids = [...el.childNodes]; el.textContent = ''; const out = [];
   kids.forEach(k => (k.nodeType === 3 ? k.data.split(/(\s+)/) : [k]).forEach(w => { if (w.trim && !w.trim()) return el.append(w); const s = document.createElement('span'); s.className = 'w'; s.append(w); el.append(s); out.push(s); })); return out; };
 const reads = [...document.querySelectorAll('.read p, blockquote')].map(el => ({ el, w: split(el), n: -1 }));
@@ -211,6 +212,13 @@ function frame(now) {
   if (draw3d) draw3d(time + 1);
 }
 requestAnimationFrame(frame);
+
+} else { // other pages: just the 3D objects
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { tx = e.clientX / innerWidth - .5; ty = e.clientY / innerHeight - .5; } }, { passive: true });
+  const frame = now => { requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; if (document.hidden) return;
+    if (!paused) { time += dt; mx += (tx - mx) * .05; my += (ty - my) * .05; } if (draw3d) draw3d(time + 1); };
+  requestAnimationFrame(frame);
+}
 
 const btn = document.getElementById('motion');
 const label = () => { btn.textContent = paused ? 'Play motion' : 'Pause motion'; root.classList.toggle('still', paused); };
