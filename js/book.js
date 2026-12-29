@@ -1,7 +1,7 @@
 // Book Gloria request form: checks the answers, then sends them without leaving the page.
 {
 const ENDPOINT = 'https://api.web3forms.com/submit';
-const KEY = ''; // Web3Forms access key: public, only says which inbox gets the request. While empty, nothing is sent and the visitor is told so
+const KEY = 'b302f005-d2c3-401a-b8d2-ee7e9f6cf696'; // Web3Forms access key: public, only says which inbox gets the request
 const form = document.getElementById('request'), status = document.getElementById('status'), button = form.querySelector('button');
 const fields = [...form.querySelectorAll('.field input')], date = document.getElementById('event-date');
 const d = new Date(); date.min = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
