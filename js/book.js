@@ -1,6 +1,7 @@
 // Book Gloria request form: checks the answers, then sends them without leaving the page.
 {
-const ENDPOINT = ''; // where requests are delivered; while empty, nothing is sent and the visitor is told so
+const ENDPOINT = 'https://api.web3forms.com/submit';
+const KEY = ''; // Web3Forms access key: public, only says which inbox gets the request. While empty, nothing is sent and the visitor is told so
 const form = document.getElementById('request'), status = document.getElementById('status'), button = form.querySelector('button');
 const fields = [...form.querySelectorAll('.field input')], date = document.getElementById('event-date');
 const d = new Date(); date.min = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
@@ -23,10 +24,10 @@ form.addEventListener('submit', async e => {
   const wrong = fields.filter(i => !check(i)); if (wrong.length) return wrong[0].focus();
   button.disabled = true; button.firstElementChild.textContent = 'Sending…';
   try {
-    if (!ENDPOINT) throw new Error('not connected');
+    if (!KEY) throw new Error('not connected');
     const data = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]));
-    data._subject = `Booking request from ${fields[0].value.trim()} ${fields[1].value.trim()}`; data._template = 'table';
-    const r = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data) });
+    delete data._honey; if (form.elements._honey.value) throw new Error('robot'); data.access_key = KEY; data.from_name = 'Gloria Eastbay G Oliver website'; data.subject = `Booking request from ${fields[0].value.trim()} ${fields[1].value.trim()}`;
+    const r = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data), signal: AbortSignal.timeout(30000) });
     const j = await r.json(); if (!r.ok || String(j.success) !== 'true') throw new Error('refused');
     form.classList.add('sent'); say(`Thank you, ${fields[0].value.trim()}. Your request has been sent to Gloria.`); status.focus(); scrollTo(0, 0);
   } catch { say('Your request was not sent. Your answers are still here, so please try again in a few minutes.', true); }
