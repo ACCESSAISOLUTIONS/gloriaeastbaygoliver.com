@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Eastbay G visitor dashboard</title>
+<meta name="claude:search" content="Website visitor analytics dashboard in textured brushed grey metal with glowing gold charts. A 3D United States map shows visitors by city and state, 3D devices fill with light by share, and glass tubes show which social media site visitors came from. Pick a date range, or tap a state, device or social site to filter everything. Also a web analytics, traffic stats or site backend page.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@300..700&display=swap">
+<link rel="stylesheet" href="dash.css">
+</head><body>
+<header><strong>Eastbay G</strong><div class="ranges" id="ranges" hidden role="group" aria-label="Date range"><button type="button" data-days="7">7 days</button><button type="button" data-days="30">30 days</button><button type="button" data-days="90">90 days</button></div>
+<span class="tools"><button type="button" id="motion">Pause motion</button><button type="button" id="out" hidden>Sign out</button></span></header>
+<main hidden>
+<p id="note" class="note" hidden>Sample numbers, to show how it looks. Real visits appear once tracking is on.</p>
+<section class="hero" aria-label="Visitors by city and state">
+<canvas id="map" role="img" aria-label="3D map of the United States. Taller lights mean more visitors from that city."></canvas><div id="names" aria-hidden="true"></div>
+<div class="count"><h1>Visitors</h1><b id="total"></b><p id="change"></p></div>
+<div class="places"><h2>Top cities</h2><ol id="cities"></ol><p id="abroad"></p></div>
+</section>
+<div class="filter"><p id="showing" role="status"></p><button type="button" id="clear" hidden>Show everyone</button></div>
+<section class="plate"><h2>Visitors by day</h2><div class="plot"><svg id="line" role="img" aria-label="Visitors by day"></svg><div id="tip" class="tip" hidden></div></div></section>
+<section class="plate"><h2>What they’re viewing on</h2><canvas id="devices" class="row4" aria-hidden="true"></canvas><div class="labels four" id="device-labels"></div><p class="small">Phones and tablets identify themselves. Browsers don’t say whether a computer is a laptop or a desktop, so that split is an estimate.</p></section>
+<div class="pair">
+<section class="plate"><h2>What they click</h2><ol class="bars" id="clicks"></ol></section>
+<section class="plate"><h2>Which social site sent them</h2><canvas id="social" class="row5" aria-hidden="true"></canvas><div class="labels five" id="social-labels"></div><div class="else" id="else"></div></section>
+</div>
+<section class="plate dim"><div><h2>Age and gender</h2><p>These stay unlit because a website can’t see a visitor’s age or gender. Google Analytics can estimate them for some visitors who are signed in to Google, and shows them only once enough people have visited.</p></div>
+<div class="slots" aria-label="Age ranges, no data yet"><i>15–25</i><i>26–45</i><i>46–65</i><i>66–85</i><i>86+</i></div><div class="slots two" aria-label="Gender, no data yet"><i>Women</i><i>Men</i></div></section>
+<section class="plate links"><div><h2>Links for your profiles</h2><p>Put each link in the matching profile. Visits are then credited to the right site even when the app hides where people came from.</p></div><ul id="links"></ul></section>
+<details class="plate"><summary>All the numbers</summary><div class="tables" id="tables"></div></details>
+</main>
+<form id="login" hidden><h1>Eastbay G</h1><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button type="submit">Sign in</button><p id="wrong" role="alert"></p></form>
+<p id="busy" role="status">Loading your visitors…</p>
+<script src="../js/three.min.js"></script>
+<script src="states.js"></script>
+<script src="data.js"></script>
+<script src="scenes.js"></script>
+<script src="dash.js"></script>
+</body></html>
