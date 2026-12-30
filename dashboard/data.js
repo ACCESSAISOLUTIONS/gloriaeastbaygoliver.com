@@ -20,7 +20,7 @@ function sampleVisits() {
       const v = out[out.length - 1]; v.secs = Math.round(Math.exp(2.6 + r() * 1.3 + r() * 1.3 + v.clicks.length * .55));
     }
   }
-  return tidy({ today, visits: out });
+  return tidy({ today, visits: out, cities: history(out) });
 }
 
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
@@ -33,9 +33,14 @@ async function loadVisits() {
   if (!API) return sampleVisits();
   const j = await call('/visits?days=180', { headers: { Authorization: 'Bearer ' + (store.get('eg-token') || '') } });
   const by = new Map(j.visits.map(v => [v.id, Object.assign(v, { clicks: [] })])); j.clicks.forEach(c => by.get(c.visit)?.clicks.push([c.label, c.n]));
-  return tidy({ today: j.today, visits: j.visits.reverse() }); // oldest first
+  return tidy({ today: j.today, visits: j.visits.reverse(), cities: j.cities }); // oldest first
 }
 
+// All-time totals for each city. Live numbers come ready-made from the server.
+function history(visits) {
+  const m = new Map(); visits.forEach(v => { const k = [v.city, v.region, v.country].join('|'), c = m.get(k) || { city: v.city, region: v.region, country: v.country, lat: v.lat, lon: v.lon, n: 0, clicks: 0, since: v.day }; c.n++; v.clicks.forEach(x => { c.clicks += x[1]; }); m.set(k, c); });
+  return [...m.values()];
+}
 // Organic: people who typed the address, used a bookmark or found the site through a search engine.
 function tidy(d) { d.visits.forEach(v => { v.how = v.source; if (v.source === 'Direct' || v.source === 'Search') v.source = 'Organic'; }); return d; }
 const tally = (rows, key) => { const m = new Map(); rows.forEach(r => { const k = key(r); if (k) m.set(k, (m.get(k) || 0) + 1); }); return m; };

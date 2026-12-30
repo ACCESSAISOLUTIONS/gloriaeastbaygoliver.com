@@ -6,7 +6,7 @@ const NS = 'http://www.w3.org/2000/svg', svg = (tag, at, text) => { const e = do
 const nice = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
 const stateName = id => STATES.find(s => s[0] === id)?.[1] || id;
 const saved = +store.get('eg-days'), motion = $('motion');
-let data, days = [7, 30, 90].includes(saved) ? saved : 30, filter = null, sum, map, globe, devices, social, view = null, rows = 8;
+let data, days = [7, 30, 90].includes(saved) ? saved : 30, filter = null, sum, map, globe, devices, social, view = null, rows = 8, zoom = null, talking = null;
 const land = new Intl.DisplayNames(['en'], { type: 'region' }), countryName = c => { try { return land.of(c); } catch { return c; } };
 const time = s => s < 60 ? `${Math.round(s)}s` : s < 3600 ? `${Math.floor(s / 60)}m ${Math.round(s % 60) % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`;
 const placeOf = v => v.city ? `${v.city}, ${v.country === 'US' ? v.region : countryName(v.country)}` : v.country ? countryName(v.country) : 'Unknown place';
@@ -37,13 +37,16 @@ function drawLine() {
 function show() {
   sum = summarize(data, days, filter);
   document.querySelectorAll('[data-days]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.days === days));
+  // Anyone from outside the U.S. in this period turns the map into a globe
+  const abroad = summarize(data, days, null).abroad > 0, round = abroad && view !== 'map';
+  if (zoom && zoom.on !== (round ? globe : map)) zoomOut();
   $('total').textContent = num(sum.total);
   const diff = sum.total - sum.then, first = data.visits.reduce((a, v) => v.day < a ? v.day : a, data.today), whole = first <= shift(data.today, 1 - 2 * days);
   $('change').textContent = !whole || !sum.then ? `in the last ${days} days` : diff ? `${Math.abs(Math.round(diff / sum.then * 100))}% ${diff > 0 ? 'more' : 'fewer'} than the ${days} days before` : `Same as the ${days} days before`;
-  $('cities').replaceChildren(...sum.cities.slice(0, 5).map(c => { const li = make('li', placeOf(c)); li.append(make('b', num(c.n))); return li; }));
+  $('cities').replaceChildren(...sum.cities.slice(0, 5).map(c => { const li = make('li'), b = make('button', placeOf(c)); b.type = 'button'; b.append(make('b', num(c.n))); b.onclick = () => { zoomTo(c); talk(c); }; li.append(b); return li; }));
   $('abroad').textContent = sum.abroad ? `${num(sum.abroad)} from outside the U.S.` : '';
   const what = filter && { state: () => 'visitors from ' + stateName(filter.value), country: () => 'visitors from ' + countryName(filter.value), device: () => filter.value.toLowerCase() + ' visitors', source: () => filter.value === 'Organic' ? 'organic visitors' : 'visitors from ' + filter.value }[filter.by]();
-  $('showing').textContent = filter ? `Showing only ${what}.` : 'Tap a place, a device or a social site to filter the whole page.';
+  $('showing').textContent = filter ? `Showing only ${what}.` : 'Click the ' + (round ? 'globe' : 'map') + ' to zoom in. Tap a device or a social site to filter the whole page.';
   $('clear').hidden = !filter;
   labelRow($('device-labels'), DEVICES, 'device', n => pct(sum.device.get(n) || 0, sum.total));
   labelRow($('social-labels'), SOURCES, 'source', n => num(sum.source.get(n) || 0));
@@ -65,14 +68,39 @@ function show() {
   $('tops').replaceChildren(top('Cities', sum.cities.map(c => [placeOf(c), c.n])), top('States', sorted(sum.states).map(([x, n]) => [stateName(x), n])), top('Countries', sorted(sum.countries).map(([x, n]) => [countryName(x), n])),
     top('Busiest days', sum.days.filter(d => d[1]).sort((a, b) => b[1] - a[1]).map(([d, n]) => [nice(d), n])), top('Longest visits', [...sum.people].filter(v => v.secs).sort((a, b) => b.secs - a.secs).slice(0, 10).map(v => [`${placeOf(v)}, ${nice(v.day)}`, v.secs]), time), top('Time on site', sum.stays.filter(x => x[1])),
     top('Devices', sorted(sum.device)), top('Social media and organic', sorted(sum.source)), top('Clicks', sum.clicks));
-  // Anyone from outside the U.S. in this period turns the map into a globe
-  const abroad = summarize(data, days, null).abroad > 0, round = abroad && view !== 'map';
   $('map').parentNode.hidden = round; $('globe').parentNode.hidden = !round; $('flip').hidden = !abroad; $('flip').textContent = round ? 'See the U.S. map' : 'See the globe';
   map?.set(sum, only('state')); globe?.set(sum, only('country')); devices?.set(sum, only('device')); social?.set(sum, only('source'));
 }
 
 document.querySelectorAll('[data-days]').forEach(b => b.onclick = () => { days = +b.dataset.days; store.set('eg-days', days); show(); });
 $('more').onclick = () => { rows += 12; show(); };
+// Zooming in: one state, or one country outside the U.S. Clicking a city there opens its all-time totals.
+const sameArea = (c, z) => c.country === z.country && (c.country !== 'US' || c.region === z.region), areaName = z => z.country === 'US' ? stateName(z.region) : countryName(z.country), bubble = $('bubble');
+function zoomTo(p) {
+  const on = $('globe').parentNode.hidden ? map : globe; if (!on || !p.country || (on === map && p.country !== 'US') || (p.country === 'US' && !STATES.some(s => s[0] === p.region))) return;
+  if (zoom && sameArea(p, zoom)) return;
+  const cities = data.cities.filter(c => sameArea(c, p)).sort((a, b) => b.n - a.n), z = { country: p.country, region: p.region, lat: p.city || !cities[0] ? p.lat : cities[0].lat, lon: p.city || !cities[0] ? p.lon : cities[0].lon, cities };
+  hush(); zoom = { ...z, on }; on.zoom(z); $('near').hidden = false; $('near-name').textContent = areaName(p);
+  $('near-help').textContent = cities.length ? 'Click a city to see its totals.' : 'No visitors from here yet.'; $('near-only').textContent = `Filter page to ${areaName(p)}`; $('near-only').hidden = !cities.length;
+}
+function zoomOut() { hush(); zoom?.on.zoom(null); zoom = null; $('near').hidden = true; }
+function hush() { talking = null; bubble.hidden = true; }
+function talk(c) {
+  const t = data.cities.find(x => x.city === c.city && sameArea(x, c)); if (!t || !zoom) return; talking = t;
+  const b = bubble.querySelectorAll('b'), w = bubble.querySelectorAll('span'); bubble.querySelector('h3').textContent = `${t.city}, ${areaName(t)}`;
+  b[0].textContent = num(t.n); w[0].textContent = t.n === 1 ? 'visitor in total' : 'visitors in total'; b[1].textContent = num(t.clicks); w[1].textContent = t.clicks === 1 ? 'click in total' : 'clicks in total';
+  bubble.querySelector('small').textContent = `Since the first visit on ${nice(t.since)}, ${t.since.slice(0, 4)}`; bubble.hidden = false; follow();
+}
+// Keeps the bubble's tail on its city while the globe moves
+function follow() {
+  if (!talking || !zoom) return; const u = zoom.on.beams.find(b => b.userData.city?.city === talking.city)?.userData; if (!u) return;
+  const box = zoom.on.canvas.getBoundingClientRect(), home = bubble.offsetParent.getBoundingClientRect(), w = bubble.offsetWidth, h = bubble.offsetHeight, x = Math.max(0, Math.min(box.width, u.sx || 0)) + box.left - home.left, y = (u.sy || 0) + box.top - home.top;
+  const mid = Math.max(w / 2 + 4, Math.min(home.width - w / 2 - 4, x)), under = y - h - 24 < 0; bubble.classList.toggle('under', under); bubble.style.setProperty('--tail', Math.max(-w / 2 + 24, Math.min(w / 2 - 24, x - mid)) + 'px');
+  bubble.style.transform = `translate(${mid - w / 2}px,${under ? y + 20 : y - h - 20}px)`;
+}
+bubble.querySelector('button').onclick = hush; $('zoom-out').onclick = zoomOut;
+$('near-only').onclick = () => { const z = zoom; choose(z.country === 'US' ? 'state' : 'country', z.country === 'US' ? z.region : z.country); };
+addEventListener('keydown', e => { if (e.key === 'Escape') talking ? hush() : zoomOut(); });
 $('flip').onclick = () => { view = $('globe').parentNode.hidden ? 'globe' : 'map'; if (filter && /state|country/.test(filter.by)) filter = null; show(); };
 $('clear').onclick = () => { filter = null; show(); };
 const setMotion = () => { motion.textContent = paused ? 'Play motion' : 'Pause motion'; document.body.classList.toggle('still', paused); }; setMotion();
@@ -89,10 +117,10 @@ addEventListener('scroll', mark, { passive: true });
 async function start() {
   try { data = await loadVisits(); } catch (e) { $('busy').hidden = true; $('login').hidden = false; $('wrong').textContent = e.status === 401 ? '' : 'Your visitors could not be loaded. Check your connection and try again.'; return; }
   $('busy').hidden = $('login').hidden = true; document.querySelector('main').hidden = $('ranges').hidden = $('menu').hidden = false; $('note').hidden = !!API; $('out').hidden = !API;
-  if (!map) { try { map = mapScene($('map'), $('names')); globe = globeScene($('globe'), $('globe-names')); devices = deviceScene($('device-scene')); social = socialScene($('social')); map.pick = s => choose('state', s); globe.pick = c => choose('country', c); devices.pick = d => choose('device', d); social.pick = n => choose('source', n); requestAnimationFrame(loop); } catch (e) { console.error(e); } }
+  if (!map) { try { map = mapScene($('map'), $('names')); globe = globeScene($('globe'), $('globe-names')); devices = deviceScene($('device-scene')); social = socialScene($('social')); for (const s of [map, globe]) { s.moved = follow; s.tap = (city, place) => { if (city && zoom && sameArea(city, zoom)) talk(city); else zoomTo(city || place); }; } devices.pick = d => choose('device', d); social.pick = n => choose('source', n); requestAnimationFrame(loop); } catch (e) { console.error(e); } }
   show(); mark(); new ResizeObserver(drawLine).observe($('line'));
 }
 $('login').onsubmit = async e => { e.preventDefault(); $('wrong').textContent = ''; try { await signIn($('password').value); $('password').value = ''; await start(); } catch (x) { $('wrong').textContent = x.status ? x.message : 'Could not connect. Try again.'; } };
 start();
-if (API) setInterval(async () => { if (data && !document.hidden) try { data = await loadVisits(); show(); } catch {} }, 60000);
+if (API) setInterval(async () => { if (data && !document.hidden) try { data = await loadVisits(); show(); } catch {} }, 600000);
 }

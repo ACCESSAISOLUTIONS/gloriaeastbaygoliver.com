@@ -5,7 +5,7 @@ const DEVICES = ['Phone', 'Tablet', 'Laptop', 'Desktop'];
 const SOURCES = ['Instagram', 'TikTok', 'YouTube', 'Facebook', 'LinkedIn', 'Search', 'Direct', 'Other site'];
 const LABELS = ['Collaborate menu', 'Hire menu', 'Book Gloria button', 'Book a call button', 'Booking request sent', 'Influential Women badge', 'Generation USA badge', 'Claude 101 badge', 'Access AI Solutions link', 'Logo'];
 const BOTS = /bot|crawl|spider|slurp|preview|headless|lighthouse|monitor|curl|wget|python|facebookexternalhit|whatsapp/i;
-const DAYS_KEPT = 400, SIGNED_IN = 14 * 864e5;
+const SIGNED_IN = 14 * 864e5;
 
 const enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -18,9 +18,7 @@ async function saltFor(db, day) {
   if (row) return row.salt;
   await db.prepare('INSERT OR IGNORE INTO salts VALUES (?,?)').bind(day, hex(crypto.getRandomValues(new Uint8Array(32)))).run();
   // A new day: yesterday's salt goes, so old visitor codes can never be matched to anyone.
-  await db.batch([db.prepare('DELETE FROM salts WHERE day<?').bind(day), db.prepare('DELETE FROM tries WHERE hour<?').bind(day),
-    db.prepare('DELETE FROM clicks WHERE visit IN (SELECT id FROM visits WHERE day<?)').bind(dayOf(Date.now() - DAYS_KEPT * 864e5)),
-    db.prepare('DELETE FROM visits WHERE day<?').bind(dayOf(Date.now() - DAYS_KEPT * 864e5))]);
+  await db.batch([db.prepare('DELETE FROM salts WHERE day<?').bind(day), db.prepare('DELETE FROM tries WHERE hour<?').bind(day)]);
   return (await db.prepare('SELECT salt FROM salts WHERE day=?').bind(day).first()).salt;
 }
 
@@ -59,11 +57,14 @@ async function login(req, env) {
 async function visits(req, env, url) {
   const [until, mark] = (req.headers.get('Authorization') || '').replace('Bearer ', '').split('.');
   if (!env.DASHBOARD_PASSWORD || !mark || !(+until > Date.now()) || !same(mark, await sign('session|' + env.DASHBOARD_PASSWORD, until))) return [401, { error: 'Please sign in.' }];
-  const from = dayOf(Date.now() - Math.min(Math.max(+url.searchParams.get('days') || 60, 1), DAYS_KEPT) * 864e5);
-  const [v, c] = await env.DB.batch([
+  const from = dayOf(Date.now() - Math.min(Math.max(+url.searchParams.get('days') || 60, 1), 400) * 864e5);
+  const [v, c, all] = await env.DB.batch([
     env.DB.prepare('SELECT id,day,device,source,city,region,country,lat,lon,secs FROM visits WHERE day>=? ORDER BY id DESC LIMIT 20000').bind(from),
-    env.DB.prepare('SELECT visit,label,n FROM clicks WHERE visit IN (SELECT id FROM visits WHERE day>=? ORDER BY id DESC LIMIT 20000)').bind(from)]);
-  return [200, { today: dayOf(Date.now()), visits: v.results, clicks: c.results }];
+    env.DB.prepare('SELECT visit,label,n FROM clicks WHERE visit IN (SELECT id FROM visits WHERE day>=? ORDER BY id DESC LIMIT 20000)').bind(from),
+    // Every city's totals since tracking began
+    env.DB.prepare(`SELECT city, region, country, AVG(lat) lat, AVG(lon) lon, COUNT(*) n, SUM(c) clicks, MIN(day) since
+      FROM (SELECT v.*, (SELECT COALESCE(SUM(n),0) FROM clicks WHERE visit=v.id) c FROM visits v WHERE city<>'') GROUP BY city, region, country`)]);
+  return [200, { today: dayOf(Date.now()), visits: v.results, clicks: c.results, cities: all.results }];
 }
 
 export default {

@@ -13,7 +13,9 @@
 <p id="note" class="note" hidden>Sample numbers, to show how it looks. Real visits appear once tracking is on.</p>
 <section id="visitors" class="hero" aria-label="Visitors by place">
 <div class="world"><canvas id="map" role="img" aria-label="3D map of the United States. A bigger glow means more visitors from that city."></canvas><div id="names" class="names" aria-hidden="true"></div></div>
+<div class="bubble" id="bubble" role="status" hidden><button type="button" aria-label="Close">×</button><h3></h3><p><b></b> <span></span></p><p><b></b> <span></span></p><small></small></div>
 <div class="world" hidden><canvas id="globe" role="img" aria-label="3D globe. A bigger glow means more visitors from that city."></canvas><div id="globe-names" class="names" aria-hidden="true"></div></div>
+<div class="near" id="near" hidden><h2 id="near-name"></h2><p id="near-help"></p><button type="button" id="zoom-out">Zoom out</button><button type="button" id="near-only"></button></div>
 <div class="count"><h1>Visitors</h1><b id="total"></b><p id="change"></p></div>
 <div class="places"><h2>Top cities</h2><ol id="cities"></ol><p id="abroad"></p></div>
 </section>
