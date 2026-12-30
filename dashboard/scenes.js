@@ -51,21 +51,21 @@ function albers(lon0, cx, cy, p1, p2, k, ox, oy) {
 const LOWER = albers(-96, -.6, 38.7, 29.5, 45.5, 1300, 0, 0), AK = albers(-154, -2, 58.5, 55, 65, 455, -.307, .201), HI = albers(-157, -3, 19.9, 8, 18, 1300, -.205, .212);
 const spot = (lat, lon, st) => { const [x, y] = (st === 'AK' ? AK : st === 'HI' ? HI : LOWER)(lon, lat); return [(x - 487.5) / 100, (305 - y) / 100]; };
 
-// Thirty city lights, and the names above the three tallest
+// Thirty glowing cities (more visitors, bigger glow), and the names of the top three
 function addBeams(s, g) {
-  const rod = new THREE.CylinderGeometry(.034, .034, 1, 16).rotateX(Math.PI / 2).translate(0, 0, .5); s.beams = [];
-  for (let i = 0; i < 30; i++) { const b = new THREE.Group(), beam = new THREE.Mesh(rod, new THREE.MeshBasicMaterial({ color: 0xffdf9e, toneMapped: false })), top = s.light(.7), foot = s.light(.8); foot.position.z = .05; b.add(beam, top, foot); b.userData = { beam, top, foot, h: 0, to: 0 }; b.visible = false; g.add(b); s.beams.push(b); }
+  s.beams = [];
+  for (let i = 0; i < 30; i++) { const b = new THREE.Group(), top = s.light(.3), foot = s.light(.8); top.position.z = foot.position.z = .05; b.add(foot, top); b.userData = { top, foot, h: 0, to: 0 }; b.visible = false; g.add(b); s.beams.push(b); }
 }
-function moveBeam(b, i, t, k) {
+function moveBeam(b, i, t, k, size) {
   const u = b.userData; u.h += (u.to - u.h) * k; if (!u.to && u.h < .02) b.visible = false; if (!b.visible) return;
-  u.beam.scale.z = Math.max(u.h, .001); u.top.position.z = u.h; u.top.scale.setScalar(.34 + u.h * .32 + (.5 + .5 * Math.sin(t * 1.7 + i)) * .12); u.foot.scale.setScalar(.4 + u.h * .3);
+  const pulse = 1 + .16 * Math.sin(t * 1.9 + i * 1.3), r = Math.sqrt(u.h) * size; u.top.scale.setScalar(.1 * size + r * .38); u.foot.scale.setScalar((.2 * size + r * 1.15) * pulse); u.foot.material.opacity = .8;
 }
 const nameTags = (box, list) => box.replaceChildren(...list.slice(0, 3).map(c => { const e = document.createElement('span'); e.textContent = c.city; return e; }));
 const tagAt = new THREE.Vector3();
 function placeTags(s, box, shown = () => true) {
   s.scene.updateMatrixWorld(); const W = s.canvas.clientWidth, H = s.canvas.clientHeight, used = [];
-  [...box.children].forEach((e, i) => { const b = s.beams[i]; tagAt.set(0, 0, b.userData.h + .16).applyMatrix4(b.matrixWorld).project(s.cam); const x = (tagAt.x + 1) / 2 * W, y = (1 - tagAt.y) / 2 * H, free = shown(b) && !used.some(q => Math.abs(q[0] - x) < 80 && Math.abs(q[1] - y) < 24);
-    e.style.transform = `translate(${x}px,${y}px) translate(-50%,-115%)`; e.style.opacity = free ? 1 : 0; if (free) used.push([x, y]); });
+  [...box.children].forEach((e, i) => { const b = s.beams[i]; tagAt.set(0, 0, .05).applyMatrix4(b.matrixWorld).project(s.cam); const x = (tagAt.x + 1) / 2 * W, y = (1 - tagAt.y) / 2 * H, free = shown(b) && !used.some(q => Math.abs(q[0] - x) < 80 && Math.abs(q[1] - y) < 24);
+    e.style.transform = `translate(${x}px,${y}px) translate(-50%,-175%)`; e.style.opacity = free ? 1 : 0; if (free) used.push([x, y]); });
 }
 
 function mapScene(canvas, labels) {
@@ -81,7 +81,7 @@ function mapScene(canvas, labels) {
     s.set = (sum, chosen) => {
       s.chosen = chosen; const most = Math.max(1, ...sum.states.values()); for (const id in s.states) s.states[id].userData.to = (sum.states.get(id) || 0) / most;
       const us = sum.cities.filter(c => c.country === 'US' && c.lat != null && s.states[c.region]).slice(0, 30), high = us[0]?.n || 1;
-      s.beams.forEach((b, i) => { const c = us[i]; b.userData.to = c ? Math.max(.05, c.n / high * 1.9) : 0; b.userData.city = c; if (c) { const [x, y] = spot(c.lat, c.lon, c.region); b.position.set(x, y, .23); b.visible = true; } });
+      s.beams.forEach((b, i) => { const c = us[i]; b.userData.to = c ? c.n / high : 0; b.userData.city = c; if (c) { const [x, y] = spot(c.lat, c.lon, c.region); b.position.set(x, y, .23); b.visible = true; } });
       nameTags(labels, us); s.dirty = true;
     };
     s.frame = (a, w) => { s.wide = w > 900; s.cam.position.set(0, 0, s.wide ? Math.max(15, 25 / a) : 23.6 / a); s.cam.lookAt(0, 0, 0); g.position.set(s.wide ? 1.55 : 0, s.wide ? -.25 : -.1, 0); g.scale.setScalar(s.wide ? .9 : 1); };
@@ -89,7 +89,7 @@ function mapScene(canvas, labels) {
       if (s.vel === 0 || Math.abs(s.vel) < .001) s.spin *= .985; s.spin = Math.max(-1.1, Math.min(1.1, s.spin));
       g.rotation.set(-.74 + s.y * -.1 + Math.sin(t * .45) * .03, 0, 0); g.rotateZ(Math.sin(t * .32) * .07 + s.x * .1 + s.spin);
       for (const id in s.states) { const m = s.states[id], u = m.userData, lift = s.over === id || s.chosen === id ? .24 : 0; u.lift += (lift - u.lift) * k * 1.4; u.glow += ((u.to || 0) - u.glow) * k; m.position.z = u.lift; m.material.emissiveIntensity = Math.sqrt(u.glow) * .62 * (s.chosen && s.chosen !== id ? .3 : 1) + (s.over === id ? .14 : 0); }
-      s.beams.forEach((b, i) => { moveBeam(b, i, t, k); b.position.z = .23 + (s.states[b.userData.city?.region]?.userData.lift || 0); });
+      s.beams.forEach((b, i) => { moveBeam(b, i, t, k, 1); b.position.z = .23 + (s.states[b.userData.city?.region]?.userData.lift || 0); });
       placeTags(s, labels);
     };
   }, 26);
@@ -111,14 +111,14 @@ function globeScene(canvas, labels) {
       const most = Math.max(1, ...sum.countries.values()); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
       land(ctx, id => { const n = sum.countries.get(id); return n && `rgba(222,150,52,${.22 + .4 * Math.sqrt(n / most) + (id === chosen ? .2 : 0)})`; }, null, true); shine.needsUpdate = true;
       const list = sum.cities.filter(c => c.lat != null).slice(0, 30), high = list[0]?.n || 1;
-      s.beams.forEach((b, i) => { const c = list[i]; b.userData.to = c ? Math.max(.06, c.n / high * 1.1) : 0; b.userData.city = c; if (!c) return; const p = (c.lon + 180) * RAD, q = (90 - c.lat) * RAD; dir.set(-Math.cos(p) * Math.sin(q), Math.cos(q), Math.sin(p) * Math.sin(q)); b.position.copy(dir).multiplyScalar(R); b.quaternion.setFromUnitVectors(out, dir); b.visible = true; });
+      s.beams.forEach((b, i) => { const c = list[i]; b.userData.to = c ? c.n / high : 0; b.userData.city = c; if (!c) return; const p = (c.lon + 180) * RAD, q = (90 - c.lat) * RAD; dir.set(-Math.cos(p) * Math.sin(q), Math.cos(q), Math.sin(p) * Math.sin(q)); b.position.copy(dir).multiplyScalar(R); b.quaternion.setFromUnitVectors(out, dir); b.visible = true; });
       nameTags(labels, list); s.dirty = true;
     };
     s.frame = (a, w) => { s.wide = w > 900; s.cam.position.set(0, 0, Math.max(s.wide ? 16.4 : 17.4, 17 / a)); s.cam.lookAt(0, 0, 0); g.position.set(s.wide ? 1.6 : 0, 0, 0); };
     const facing = b => { b.getWorldPosition(eye); dir.copy(eye).sub(g.position).normalize(); eye.subVectors(s.cam.position, eye).normalize(); return dir.dot(eye); };
     s.tick = (t, k) => {
       g.rotation.set(.5 + s.y * -.12, .35 - Math.sin(t * .16) * .55 + s.spin, 0, 'XYZ'); s.scene.updateMatrixWorld();
-      s.beams.forEach((b, i) => { moveBeam(b, i, t, k); if (!b.visible) return; const f = Math.max(0, Math.min(1, facing(b) * 5 + .4)); b.userData.top.material.opacity = f; b.userData.foot.material.opacity = f * .6; b.userData.top.scale.multiplyScalar(.7); b.userData.foot.scale.multiplyScalar(.6); });
+      s.beams.forEach((b, i) => { moveBeam(b, i, t, k, .46); if (!b.visible) return; const f = Math.max(0, Math.min(1, facing(b) * 5 + .4)); b.userData.top.material.opacity = f; b.userData.foot.material.opacity = f * .8; });
       placeTags(s, labels, b => facing(b) > .05);
     };
   }, 26);
