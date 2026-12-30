@@ -57,7 +57,7 @@ function mapScene(canvas, labels) {
     for (const [id, name, rings] of STATES) {
       const shapes = rings.map(r => new THREE.Shape(r.map(([x, y]) => new THREE.Vector2((x - 487.5) / 100, (305 - y) / 100))));
       const geo = new THREE.ExtrudeGeometry(shapes, { depth: .2, bevelEnabled: true, bevelThickness: .025, bevelSize: .012, bevelOffset: -.022, bevelSegments: 1, curveSegments: 1 });
-      const mat = s.metal(0x8b8e95, .55); mat.envMapIntensity = .5; mat.emissive.setHex(0xd99a35); mat.emissiveIntensity = 0;
+      const mat = s.metal(0x5d6066, .55); mat.envMapIntensity = .5; mat.emissive.setHex(0xd99a35); mat.emissiveIntensity = 0;
       const m = new THREE.Mesh(geo, mat); m.userData = { key: id, name, lift: 0, glow: 0 }; g.add(m); s.hits.push(m); s.states[id] = m;
     }
     const rod = new THREE.CylinderGeometry(.034, .034, 1, 16).rotateX(Math.PI / 2).translate(0, 0, .5), ring = new THREE.RingGeometry(.94, 1, 48);
