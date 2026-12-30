@@ -1,5 +1,5 @@
 // Where the numbers come from. With API empty the dashboard shows sample visits and says so.
-const API = ''; // same Worker address as COLLECT in js/track.js
+const API = 'https://eastbayg-visitors.accessaisolutions.workers.dev'; // same Worker address as COLLECT in js/track.js
 const DEVICES = ['Phone', 'Tablet', 'Laptop', 'Desktop'], SOCIAL = ['Instagram', 'TikTok', 'YouTube', 'Facebook', 'LinkedIn'], SOURCES = [...SOCIAL, 'Organic'];
 const STAYS = [['Under 10 sec', 10], ['10–30 sec', 30], ['30–60 sec', 60], ['1–3 min', 180], ['3–10 min', 600], ['Over 10 min', 1e9]];
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

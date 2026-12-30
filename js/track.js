@@ -1,7 +1,7 @@
 // Counts visits and clicks for Gloria's private dashboard.
 // No cookies, no names, no IP addresses kept. The server only stores a daily code that can't be traced back.
 {
-const COLLECT = ''; // the Cloudflare Worker's address, e.g. https://eastbayg-visitors.NAME.workers.dev (empty: tracking is off)
+const COLLECT = 'https://eastbayg-visitors.accessaisolutions.workers.dev'; // the Cloudflare Worker's address (empty: tracking is off)
 const own = () => { try { return localStorage.getItem('eg-owner') === '1'; } catch { return false; } }; // set by signing in to the dashboard
 const send = body => { try { fetch(COLLECT + '/collect', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }).catch(() => {}); } catch {} };
 

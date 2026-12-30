@@ -1,7 +1,7 @@
 # Visitor dashboard
 
-- `dashboard/`: the page Gloria opens at www.gloriaeastbaygoliver.com/dashboard/ (sample numbers while `API` in `data.js` is empty)
-- `js/track.js`: counts visits and clicks on the public pages (off while `COLLECT` is empty, and not yet linked from them)
-- `backend/worker.js` and `schema.sql`: the Cloudflare Worker and D1 database that store the counts
+- `dashboard/`: the private page at www.gloriaeastbaygoliver.com/dashboard/ (raise the `?v=` numbers in its index.html when a file changes)
+- `js/track.js`: counts visits, clicks and time on the public pages
+- `backend/worker.js` and `schema.sql`: the Cloudflare Worker `eastbayg-visitors` and its D1 database of the same name, bound as `DB`. The secret `DASHBOARD_PASSWORD` is set in Cloudflare; nobody can sign in until it exists.
 
-To switch on: create a D1 database and run `schema.sql`; deploy `worker.js` with the database bound as `DB`; add the secret `DASHBOARD_PASSWORD` in Cloudflare; put the Worker address in `API` and `COLLECT`; add `<script src="js/track.js"></script>` to the end of `index.html` and `book.html`.
+The owner's visits are never counted: signing in to the dashboard marks that browser, and skips the internet connection it was opened from for a week at a time. To deploy a Worker change, paste `worker.js` into the Worker's editor in Cloudflare. Changing the password signs every browser out.
