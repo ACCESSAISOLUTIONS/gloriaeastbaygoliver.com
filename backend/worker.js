@@ -38,6 +38,8 @@ async function collect(req, env) {
   } else if (m?.t === 'click' && LABELS.includes(m.label)) {
     await env.DB.prepare(`INSERT INTO clicks (visit,label) SELECT id,? FROM visits WHERE day=? AND visitor=?
       ON CONFLICT(visit,label) DO UPDATE SET n=MIN(n+1,50)`).bind(m.label, day, visitor).run();
+  } else if (m?.t === 'time' && Number.isInteger(m.secs) && m.secs > 0 && m.secs <= 90) {
+    await env.DB.prepare('UPDATE visits SET secs=MIN(secs+?,14400) WHERE day=? AND visitor=?').bind(m.secs, day, visitor).run();
   }
   return 204;
 }
@@ -59,7 +61,7 @@ async function visits(req, env, url) {
   if (!env.DASHBOARD_PASSWORD || !mark || !(+until > Date.now()) || !same(mark, await sign('session|' + env.DASHBOARD_PASSWORD, until))) return [401, { error: 'Please sign in.' }];
   const from = dayOf(Date.now() - Math.min(Math.max(+url.searchParams.get('days') || 60, 1), DAYS_KEPT) * 864e5);
   const [v, c] = await env.DB.batch([
-    env.DB.prepare('SELECT id,day,device,source,city,region,country,lat,lon FROM visits WHERE day>=? ORDER BY id DESC LIMIT 20000').bind(from),
+    env.DB.prepare('SELECT id,day,device,source,city,region,country,lat,lon,secs FROM visits WHERE day>=? ORDER BY id DESC LIMIT 20000').bind(from),
     env.DB.prepare('SELECT visit,label,n FROM clicks WHERE visit IN (SELECT id FROM visits WHERE day>=? ORDER BY id DESC LIMIT 20000)').bind(from)]);
   return [200, { today: dayOf(Date.now()), visits: v.results, clicks: c.results }];
 }

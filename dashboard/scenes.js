@@ -26,7 +26,7 @@ function stage(canvas, build, fov = 12) {
   canvas.addEventListener('pointerdown', e => { down = e.clientX; moved = 0; });
   addEventListener('pointerup', () => { down = null; }); canvas.addEventListener('pointercancel', () => { down = null; });
   canvas.addEventListener('pointerleave', () => { s.over = null; s.px = s.py = 0; s.tip?.(null); s.dirty = true; });
-  canvas.addEventListener('click', e => { find(e); if (moved < 8 && s.over) s.pick?.(s.over); });
+  canvas.addEventListener('click', e => { find(e); if (moved < 8 && s.over) { const key = s.which ? s.which(ray.intersectObjects(s.hits, false)[0]) : s.over; if (key) s.pick?.(key); } });
   s.size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; gl.setSize(w, h, false); cam.aspect = w / h; s.frame(w / h, w); cam.updateProjectionMatrix(); s.dirty = true; };
   s.ro = new ResizeObserver(s.size); s.ro.observe(canvas);
   s.io = new IntersectionObserver(([e]) => { s.on = e.isIntersecting; }, { rootMargin: '80px' }); s.io.observe(canvas);
@@ -51,37 +51,75 @@ function albers(lon0, cx, cy, p1, p2, k, ox, oy) {
 const LOWER = albers(-96, -.6, 38.7, 29.5, 45.5, 1300, 0, 0), AK = albers(-154, -2, 58.5, 55, 65, 455, -.307, .201), HI = albers(-157, -3, 19.9, 8, 18, 1300, -.205, .212);
 const spot = (lat, lon, st) => { const [x, y] = (st === 'AK' ? AK : st === 'HI' ? HI : LOWER)(lon, lat); return [(x - 487.5) / 100, (305 - y) / 100]; };
 
+// Thirty city lights, and the names above the three tallest
+function addBeams(s, g) {
+  const rod = new THREE.CylinderGeometry(.034, .034, 1, 16).rotateX(Math.PI / 2).translate(0, 0, .5); s.beams = [];
+  for (let i = 0; i < 30; i++) { const b = new THREE.Group(), beam = new THREE.Mesh(rod, new THREE.MeshBasicMaterial({ color: 0xffdf9e, toneMapped: false })), top = s.light(.7), foot = s.light(.8); foot.position.z = .05; b.add(beam, top, foot); b.userData = { beam, top, foot, h: 0, to: 0 }; b.visible = false; g.add(b); s.beams.push(b); }
+}
+function moveBeam(b, i, t, k) {
+  const u = b.userData; u.h += (u.to - u.h) * k; if (!u.to && u.h < .02) b.visible = false; if (!b.visible) return;
+  u.beam.scale.z = Math.max(u.h, .001); u.top.position.z = u.h; u.top.scale.setScalar(.34 + u.h * .32 + (.5 + .5 * Math.sin(t * 1.7 + i)) * .12); u.foot.scale.setScalar(.4 + u.h * .3);
+}
+const nameTags = (box, list) => box.replaceChildren(...list.slice(0, 3).map(c => { const e = document.createElement('span'); e.textContent = c.city; return e; }));
+const tagAt = new THREE.Vector3();
+function placeTags(s, box, shown = () => true) {
+  s.scene.updateMatrixWorld(); const W = s.canvas.clientWidth, H = s.canvas.clientHeight, used = [];
+  [...box.children].forEach((e, i) => { const b = s.beams[i]; tagAt.set(0, 0, b.userData.h + .16).applyMatrix4(b.matrixWorld).project(s.cam); const x = (tagAt.x + 1) / 2 * W, y = (1 - tagAt.y) / 2 * H, free = shown(b) && !used.some(q => Math.abs(q[0] - x) < 80 && Math.abs(q[1] - y) < 24);
+    e.style.transform = `translate(${x}px,${y}px) translate(-50%,-115%)`; e.style.opacity = free ? 1 : 0; if (free) used.push([x, y]); });
+}
+
 function mapScene(canvas, labels) {
   return stage(canvas, s => {
-    const g = s.map = new THREE.Group(); s.scene.add(g); s.states = {}; s.beams = [];
+    const g = s.map = new THREE.Group(); s.scene.add(g); s.states = {};
     for (const [id, name, rings] of STATES) {
       const shapes = rings.map(r => new THREE.Shape(r.map(([x, y]) => new THREE.Vector2((x - 487.5) / 100, (305 - y) / 100))));
       const geo = new THREE.ExtrudeGeometry(shapes, { depth: .2, bevelEnabled: true, bevelThickness: .025, bevelSize: .012, bevelOffset: -.022, bevelSegments: 1, curveSegments: 1 });
       const mat = s.metal(0x5d6066, .55); mat.envMapIntensity = .5; mat.emissive.setHex(0xd99a35); mat.emissiveIntensity = 0;
       const m = new THREE.Mesh(geo, mat); m.userData = { key: id, name, lift: 0, glow: 0 }; g.add(m); s.hits.push(m); s.states[id] = m;
     }
-    const rod = new THREE.CylinderGeometry(.034, .034, 1, 16).rotateX(Math.PI / 2).translate(0, 0, .5), ring = new THREE.RingGeometry(.94, 1, 48);
-    for (let i = 0; i < 30; i++) {
-      const b = new THREE.Group(), beam = new THREE.Mesh(rod, new THREE.MeshBasicMaterial({ color: 0xffdf9e, toneMapped: false })), top = s.light(.7), foot = s.light(.8), wave = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, depthWrite: false, side: 2 }));
-      foot.position.z = .05; wave.position.z = .03; b.add(beam, top, foot, wave); b.userData = { beam, top, foot, wave, h: 0, to: 0 }; b.visible = false; g.add(b); s.beams.push(b);
-    }
+    addBeams(s, g);
     s.set = (sum, chosen) => {
       s.chosen = chosen; const most = Math.max(1, ...sum.states.values()); for (const id in s.states) s.states[id].userData.to = (sum.states.get(id) || 0) / most;
       const us = sum.cities.filter(c => c.country === 'US' && c.lat != null && s.states[c.region]).slice(0, 30), high = us[0]?.n || 1;
       s.beams.forEach((b, i) => { const c = us[i]; b.userData.to = c ? Math.max(.05, c.n / high * 1.9) : 0; b.userData.city = c; if (c) { const [x, y] = spot(c.lat, c.lon, c.region); b.position.set(x, y, .23); b.visible = true; } });
-      labels.replaceChildren(...us.slice(0, 3).map(c => { const e = document.createElement('span'); e.textContent = c.city; return e; })); s.dirty = true;
+      nameTags(labels, us); s.dirty = true;
     };
     s.frame = (a, w) => { s.wide = w > 900; s.cam.position.set(0, 0, s.wide ? Math.max(15, 25 / a) : 23.6 / a); s.cam.lookAt(0, 0, 0); g.position.set(s.wide ? 1.55 : 0, s.wide ? -.25 : -.1, 0); g.scale.setScalar(s.wide ? .9 : 1); };
-    const v = new THREE.Vector3();
     s.tick = (t, k) => {
       if (s.vel === 0 || Math.abs(s.vel) < .001) s.spin *= .985; s.spin = Math.max(-1.1, Math.min(1.1, s.spin));
       g.rotation.set(-.74 + s.y * -.1 + Math.sin(t * .45) * .03, 0, 0); g.rotateZ(Math.sin(t * .32) * .07 + s.x * .1 + s.spin);
       for (const id in s.states) { const m = s.states[id], u = m.userData, lift = s.over === id || s.chosen === id ? .24 : 0; u.lift += (lift - u.lift) * k * 1.4; u.glow += ((u.to || 0) - u.glow) * k; m.position.z = u.lift; m.material.emissiveIntensity = Math.sqrt(u.glow) * .62 * (s.chosen && s.chosen !== id ? .3 : 1) + (s.over === id ? .14 : 0); }
-      s.beams.forEach((b, i) => { const u = b.userData; u.h += (u.to - u.h) * k; if (!u.to && u.h < .02) b.visible = false; if (!b.visible) return;
-        u.beam.scale.z = Math.max(u.h, .001); u.top.position.z = u.h; const p = .5 + .5 * Math.sin(t * 1.7 + i); u.top.scale.setScalar(.34 + u.h * .32 + p * .12); u.foot.scale.setScalar(.4 + u.h * .3);
-        const w = (t * .33 + i * .37) % 1; u.wave.scale.setScalar(.08 + w * (.25 + u.h * .3)); u.wave.material.opacity = (1 - w) * .7; b.position.z = .23 + (s.states[u.city?.region]?.userData.lift || 0); });
-      s.scene.updateMatrixWorld(); const W = canvas.clientWidth, H = canvas.clientHeight, used = [];
-      [...labels.children].forEach((e, i) => { const b = s.beams[i]; v.set(0, 0, b.userData.h + .16).applyMatrix4(b.matrixWorld).project(s.cam); const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; e.style.transform = `translate(${x}px,${y}px) translate(-50%,-115%)`; e.style.opacity = used.some(q => Math.abs(q[0] - x) < 80 && Math.abs(q[1] - y) < 24) ? 0 : 1; used.push([x, y]); });
+      s.beams.forEach((b, i) => { moveBeam(b, i, t, k); b.position.z = .23 + (s.states[b.userData.city?.region]?.userData.lift || 0); });
+      placeTags(s, labels);
+    };
+  }, 26);
+}
+
+// The globe takes over from the map once someone visits from another country.
+const inside = (x, y, ring) => { let hit = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i], [c, d] = ring[j]; if (b > y !== d > y && x < (c - a) * (y - b) / (d - b) + a) hit = !hit; } return hit; };
+function globeScene(canvas, labels) {
+  return stage(canvas, s => {
+    const R = 3, W = 2048, H = 1024, g = new THREE.Group(); s.scene.add(g);
+    const land = (c, colour, line, only) => { for (const [id, rings] of COUNTRIES) { const f = colour(id); if (only && !f) continue; c.beginPath(); for (const r of rings) for (const turn of [-360, 0, 360]) r.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo']((x + turn + 180) / 360 * W, (90 - y) / 180 * H)); c.closePath(); c.fillStyle = f; c.fill(); if (line) { c.strokeStyle = line; c.lineWidth = 1.6; c.stroke(); } } };
+    const skin = lit(canvasTexture(W, H, c => { c.fillStyle = '#5b5e64'; c.fillRect(0, 0, W, H); land(c, () => '#a3a6ad', '#54575d'); }));
+    const bump = canvasTexture(W, H, c => { c.fillStyle = '#000'; c.fillRect(0, 0, W, H); land(c, () => '#fff', '#777'); });
+    let ctx; const shine = lit(canvasTexture(W, H, c => { ctx = c; c.fillRect(0, 0, W, H); }));
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 64), new THREE.MeshStandardMaterial({ map: skin, bumpMap: bump, bumpScale: .05, metalness: .5, roughness: .58, envMapIntensity: .55, emissive: 0xffffff, emissiveMap: shine })); ball.userData.key = 'ball'; g.add(ball); s.hits.push(ball); addBeams(s, g);
+    s.which = hit => { const x = hit.uv.x * 360 - 180, y = hit.uv.y * 180 - 90; return COUNTRIES.find(([, rings]) => rings.some(r => [-360, 0, 360].some(turn => inside(x + turn, y, r))))?.[0] || null; };
+    const out = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3(), eye = new THREE.Vector3();
+    s.set = (sum, chosen) => {
+      const most = Math.max(1, ...sum.countries.values()); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+      land(ctx, id => { const n = sum.countries.get(id); return n && `rgba(222,150,52,${.22 + .4 * Math.sqrt(n / most) + (id === chosen ? .2 : 0)})`; }, null, true); shine.needsUpdate = true;
+      const list = sum.cities.filter(c => c.lat != null).slice(0, 30), high = list[0]?.n || 1;
+      s.beams.forEach((b, i) => { const c = list[i]; b.userData.to = c ? Math.max(.06, c.n / high * 1.1) : 0; b.userData.city = c; if (!c) return; const p = (c.lon + 180) * RAD, q = (90 - c.lat) * RAD; dir.set(-Math.cos(p) * Math.sin(q), Math.cos(q), Math.sin(p) * Math.sin(q)); b.position.copy(dir).multiplyScalar(R); b.quaternion.setFromUnitVectors(out, dir); b.visible = true; });
+      nameTags(labels, list); s.dirty = true;
+    };
+    s.frame = (a, w) => { s.wide = w > 900; s.cam.position.set(0, 0, Math.max(s.wide ? 16.4 : 17.4, 17 / a)); s.cam.lookAt(0, 0, 0); g.position.set(s.wide ? 1.6 : 0, 0, 0); };
+    const facing = b => { b.getWorldPosition(eye); dir.copy(eye).sub(g.position).normalize(); eye.subVectors(s.cam.position, eye).normalize(); return dir.dot(eye); };
+    s.tick = (t, k) => {
+      g.rotation.set(.5 + s.y * -.12, .35 - Math.sin(t * .16) * .55 + s.spin, 0, 'XYZ'); s.scene.updateMatrixWorld();
+      s.beams.forEach((b, i) => { moveBeam(b, i, t, k); if (!b.visible) return; const f = Math.max(0, Math.min(1, facing(b) * 5 + .4)); b.userData.top.material.opacity = f; b.userData.foot.material.opacity = f * .6; b.userData.top.scale.multiplyScalar(.7); b.userData.foot.scale.multiplyScalar(.6); });
+      placeTags(s, labels, b => facing(b) > .05);
     };
   }, 26);
 }
@@ -113,18 +151,18 @@ function deviceScene(canvas) {
 function socialScene(canvas) {
   return stage(canvas, s => {
     s.items = {}; const H = 2, base = s.metal(0x7f8288, .3), glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: .06, transparent: true, opacity: .13, depthWrite: false, side: 2 });
-    SOCIAL.forEach((name, i) => {
-      const x = i - 2, foot = new THREE.Mesh(new THREE.CylinderGeometry(.33, .36, .12, 64), base), tube = new THREE.Mesh(new THREE.CylinderGeometry(.21, .21, H, 48, 1, true), glass), cap = new THREE.Mesh(new THREE.TorusGeometry(.21, .014, 12, 64).rotateX(Math.PI / 2), base);
+    SOURCES.forEach((name, i) => {
+      const x = i - 2.5, foot = new THREE.Mesh(new THREE.CylinderGeometry(.33, .36, .12, 64), base), tube = new THREE.Mesh(new THREE.CylinderGeometry(.21, .21, H, 48, 1, true), glass);
       const core = new THREE.Mesh(new THREE.CylinderGeometry(.13, .13, 1, 40).translate(0, .5, 0), new THREE.MeshBasicMaterial({ toneMapped: false, map: lit(canvasTexture(8, 128, (c, a, b) => { const l = c.createLinearGradient(0, 0, 0, b); l.addColorStop(0, '#fff3d6'); l.addColorStop(.3, '#f6ca74'); l.addColorStop(1, '#b0762a'); c.fillStyle = l; c.fillRect(0, 0, a, b); })) }));
-      const ring = new THREE.Group(), pearl = new THREE.Mesh(new THREE.SphereGeometry(.045, 24, 16), s.metal(0xf4f1ea, .12)), band = new THREE.Mesh(new THREE.TorusGeometry(.29, .008, 10, 80).rotateX(Math.PI / 2), s.metal(0xe8cf9d, .2)), top = s.light(1.1), wash = s.light(1);
-      pearl.position.x = .29; ring.add(band, pearl); foot.position.set(x, -.06, 0); [tube, cap].forEach(m => m.position.x = x); tube.position.y = H / 2; cap.position.y = H; core.position.x = ring.position.x = top.position.x = wash.position.x = x; s.scene.add(foot, tube, cap, core, ring, top, wash);
-      const hit = new THREE.Mesh(new THREE.BoxGeometry(.9, H + .2, .6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(x, H / 2, 0); hit.userData.key = name; s.scene.add(hit); s.hits.push(hit); s.items[name] = { core, ring, top, wash, i, v: 0, to: 0 };
+      const motes = [0, 1, 2, 3].map(() => { const m = s.light(.2); s.scene.add(m); return m; }), top = s.light(1.1), wash = s.light(1);
+      foot.position.set(x, -.06, 0); tube.position.set(x, H / 2, 0); core.position.x = top.position.x = wash.position.x = x; s.scene.add(foot, tube, core, top, wash);
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(.9, H + .2, .6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(x, H / 2, 0); hit.userData.key = name; s.scene.add(hit); s.hits.push(hit); s.items[name] = { core, motes, x, top, wash, i, v: 0, to: 0 };
     });
-    s.set = (sum, chosen) => { s.chosen = chosen; const most = Math.max(1, ...SOCIAL.map(n => sum.source.get(n) || 0)); SOCIAL.forEach(n => { s.items[n].to = (sum.source.get(n) || 0) / most * .94; }); s.dirty = true; };
-    s.frame = row(s, 5, .98, .13);
+    s.set = (sum, chosen) => { s.chosen = chosen; const most = Math.max(1, ...SOURCES.map(n => sum.source.get(n) || 0)); SOURCES.forEach(n => { s.items[n].to = (sum.source.get(n) || 0) / most * .94; }); s.dirty = true; };
+    s.frame = row(s, 6, .98, .13);
     s.tick = (t, k) => { if (Math.abs(s.vel) < .001) s.spin *= .985;
       for (const n in s.items) { const o = s.items[n], hot = s.over === n || s.chosen === n; o.v += (o.to - o.v) * k; const y = o.v * H, dim = s.chosen && s.chosen !== n ? .35 : 1; o.core.scale.y = Math.max(y, .0001); o.core.material.color.setScalar(dim);
         o.top.position.y = y; o.top.scale.setScalar((hot ? 1.5 : 1.05) + .12 * Math.sin(t * 1.8 + o.i)); o.top.material.opacity = o.to ? .85 * dim : 0; o.wash.position.y = y / 2; o.wash.scale.set(1, y * 1.25 + .2, 1); o.wash.material.opacity = o.to ? .4 * dim : 0;
-        o.ring.position.y = y + Math.sin(t * 1.1 + o.i) * .05; o.ring.rotation.set(.26 * Math.sin(t * .7 + o.i), t * (.8 + o.i * .07) + s.spin * 3, .2 * Math.cos(t * .6 + o.i)); } };
+        o.motes.forEach((m, j) => { const p = (t * .22 + j / 4 + o.i * .13) % 1; m.position.set(o.x + Math.sin(t * .8 + j * 2.1 + o.i) * .07, p * y, .14); m.material.opacity = o.to ? Math.sin(p * Math.PI) * .75 * dim : 0; }); } };
   });
 }

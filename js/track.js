@@ -40,6 +40,11 @@ const label = a => a.closest('nav') ? a.textContent.trim() + ' menu'
 if (COLLECT && !own() && !navigator.webdriver) {
   const from = source(); device().then(d => send({ t: 'visit', device: d, source: from }));
   addEventListener('click', e => { const a = e.target.closest?.('a[href]'); if (a) send({ t: 'click', label: label(a) }); }, true);
+  // Time on the site: only while the page is actually in view
+  let since = document.hidden ? 0 : Date.now();
+  const spent = () => { if (!since) return; const secs = Math.round((Date.now() - since) / 1000); if (secs < 1) return; since = Date.now(); send({ t: 'time', secs: Math.min(secs, 90) }); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { spent(); since = 0; } else since = Date.now(); });
+  addEventListener('pagehide', spent); setTimeout(spent, 10000); setInterval(spent, 60000);
   const form = document.getElementById('request'); // booking page
   if (form) new MutationObserver((_, o) => { if (form.classList.contains('sent')) { o.disconnect(); send({ t: 'click', label: 'Booking request sent' }); } }).observe(form, { attributes: true, attributeFilter: ['class'] });
 }

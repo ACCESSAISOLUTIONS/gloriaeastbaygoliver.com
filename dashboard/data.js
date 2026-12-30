@@ -1,6 +1,7 @@
 // Where the numbers come from. With API empty the dashboard shows sample visits and says so.
 const API = ''; // same Worker address as COLLECT in js/track.js
-const DEVICES = ['Phone', 'Tablet', 'Laptop', 'Desktop'], SOCIAL = ['Instagram', 'TikTok', 'YouTube', 'Facebook', 'LinkedIn'], ELSEWHERE = ['Direct', 'Search', 'Other site'];
+const DEVICES = ['Phone', 'Tablet', 'Laptop', 'Desktop'], SOCIAL = ['Instagram', 'TikTok', 'YouTube', 'Facebook', 'LinkedIn'], SOURCES = [...SOCIAL, 'Organic'];
+const STAYS = [['Under 10 sec', 10], ['10–30 sec', 30], ['30–60 sec', 60], ['1–3 min', 180], ['3–10 min', 600], ['Over 10 min', 1e9]];
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const shift = (day, n) => { const [y, m, d] = day.split('-').map(Number); return iso(new Date(y, m - 1, d + n)); };
 
@@ -16,9 +17,10 @@ function sampleVisits() {
     for (let n = Math.round((9 + (180 - i) / 11) * wave * (.75 + r() * .5)); n > 0; n--) {
       const [city, region, country, lat, lon] = pick(places).split('|'), source = pick(src), mob = SOCIAL.includes(source) && source !== 'LinkedIn';
       out.push({ day, device: pick(mob ? [['Phone', 80], ['Tablet', 7], ['Laptop', 9], ['Desktop', 4]] : [['Phone', 38], ['Tablet', 7], ['Laptop', 37], ['Desktop', 18]]), source, city, region, country, lat: +lat, lon: +lon, clicks: acts.filter(a => r() < a[1]).map(a => [a[0], 1]) });
+      const v = out[out.length - 1]; v.secs = Math.round(Math.exp(2.6 + r() * 1.3 + r() * 1.3 + v.clicks.length * .55));
     }
   }
-  return { today, visits: out };
+  return tidy({ today, visits: out });
 }
 
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
@@ -31,9 +33,11 @@ async function loadVisits() {
   if (!API) return sampleVisits();
   const j = await call('/visits?days=180', { headers: { Authorization: 'Bearer ' + (store.get('eg-token') || '') } });
   const by = new Map(j.visits.map(v => [v.id, Object.assign(v, { clicks: [] })])); j.clicks.forEach(c => by.get(c.visit)?.clicks.push([c.label, c.n]));
-  return { today: j.today, visits: j.visits };
+  return tidy({ today: j.today, visits: j.visits.reverse() }); // oldest first
 }
 
+// Organic: people who typed the address, used a bookmark or found the site through a search engine.
+function tidy(d) { d.visits.forEach(v => { v.how = v.source; if (v.source === 'Direct' || v.source === 'Search') v.source = 'Organic'; }); return d; }
 const tally = (rows, key) => { const m = new Map(); rows.forEach(r => { const k = key(r); if (k) m.set(k, (m.get(k) || 0) + 1); }); return m; };
 // One period, after the active filter, plus the same length of time just before it.
 function summarize(data, days, filter) {
@@ -44,5 +48,6 @@ function summarize(data, days, filter) {
   const cities = new Map(); now.forEach(v => { if (!v.city) return; const k = [v.city, v.region, v.country].join('|'), c = cities.get(k) || { ...v, n: 0 }; c.n++; cities.set(k, c); });
   return { total: now.length, then, days: Array.from({ length: days }, (_, i) => { const d = shift(from, i); return [d, perDay.get(d) || 0]; }),
     clicks: [...clicks].sort((a, b) => b[1] - a[1]), cities: [...cities.values()].sort((a, b) => b.n - a.n),
-    states: tally(now, v => v.country === 'US' && v.region), device: tally(now, v => v.device), source: tally(now, v => v.source), abroad: now.filter(v => v.country && v.country !== 'US').length };
+    states: tally(now, v => v.country === 'US' && v.region), people: [...now].reverse(), secs: now.reduce((n, v) => n + (v.secs || 0), 0), stays: STAYS.map(([l, top], i) => [l, now.filter(v => (v.secs || 0) < top && (v.secs || 0) >= (i ? STAYS[i - 1][1] : 0)).length]),
+    countries: tally(now, v => v.country), how: tally(now, v => v.source === 'Organic' && v.how), device: tally(now, v => v.device), source: tally(now, v => v.source), abroad: now.filter(v => v.country && v.country !== 'US').length };
 }
