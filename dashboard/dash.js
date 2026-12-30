@@ -40,9 +40,10 @@ function show() {
   // Anyone from outside the U.S. in this period turns the map into a globe
   const abroad = summarize(data, days, null).abroad > 0, round = abroad && view !== 'map';
   if (zoom && zoom.on !== (round ? globe : map)) zoomOut();
+  document.querySelectorAll('.when').forEach(e => { e.textContent = `Last ${days} days`; });
   $('total').textContent = num(sum.total);
   const diff = sum.total - sum.then, first = data.visits.reduce((a, v) => v.day < a ? v.day : a, data.today), whole = first <= shift(data.today, 1 - 2 * days);
-  $('change').textContent = !whole || !sum.then ? `in the last ${days} days` : diff ? `${Math.abs(Math.round(diff / sum.then * 100))}% ${diff > 0 ? 'more' : 'fewer'} than the ${days} days before` : `Same as the ${days} days before`;
+  $('change').textContent = !whole || !sum.then ? '' : diff ? `${Math.abs(Math.round(diff / sum.then * 100))}% ${diff > 0 ? 'more' : 'fewer'} than the ${days} days before` : `Same as the ${days} days before`;
   $('cities').replaceChildren(...sum.cities.slice(0, 5).map(c => { const li = make('li'), b = make('button', placeOf(c)); b.type = 'button'; b.append(make('b', num(c.n))); b.onclick = () => { zoomTo(c); talk(c); }; li.append(b); return li; }));
   $('abroad').textContent = sum.abroad ? `${num(sum.abroad)} from outside the U.S.` : '';
   const what = filter && { state: () => 'visitors from ' + stateName(filter.value), country: () => 'visitors from ' + countryName(filter.value), device: () => filter.value.toLowerCase() + ' visitors', source: () => filter.value === 'Organic' ? 'organic visitors' : 'visitors from ' + filter.value }[filter.by]();
@@ -62,7 +63,7 @@ function show() {
   $('clicks').replaceChildren(...(sum.clicks.length ? sum.clicks.map(([l, n]) => { const li = make('li'), t = make('div', l), i = make('i'), u = make('u'); t.append(make('b', num(n))); u.style.width = n / most * 100 + '%'; i.append(u); li.append(t, i); return li; }) : [make('li', 'No clicks in this period yet.')]));
   drawLine();
   const sorted = m => [...m].filter(x => x[1]).sort((a, b) => b[1] - a[1]), clicked = sum.clicks.reduce((n, c) => n + c[1], 0), got = l => sum.clicks.find(c => c[0] === l)?.[1] || 0;
-  $('period').textContent = `Totals and top 10s for the last ${days} days` + (filter ? `, ${what} only.` : '.');
+  $('period').textContent = 'Totals and top 10s' + (filter ? `, ${what} only.` : ' for every category.');
   $('sums').replaceChildren(...[['Visitors', num(sum.total)], ['Total time on site', time(sum.secs)], ['Average time', sum.total ? time(sum.secs / sum.total) : '0s'], ['Clicks', num(clicked)], ['From social media', num(SOCIAL.reduce((n, x) => n + (sum.source.get(x) || 0), 0))], ['Organic', num(sum.source.get('Organic') || 0)], ['Booking requests sent', num(got('Booking request sent'))], ['Book a call clicks', num(got('Book a call button'))]].map(([l, v]) => { const d = make('div'); d.append(make('dt', l), make('dd', v)); return d; }));
   const top = (name, list, show = num) => { const p = make('div', null, 'plate'), o = make('ol'), high = Math.max(1, ...list.map(x => x[1])); list.slice(0, 10).forEach(([l, n]) => { const li = make('li'), d = make('div', l), i = make('i'); d.append(make('b', show(n))); i.style.width = n / high * 100 + '%'; li.append(d, i); o.append(li); }); p.append(make('h3', name), list.length ? o : make('p', 'Nothing in this period yet.', 'none')); return p; };
   $('tops').replaceChildren(top('Cities', sum.cities.map(c => [placeOf(c), c.n])), top('States', sorted(sum.states).map(([x, n]) => [stateName(x), n])), top('Countries', sorted(sum.countries).map(([x, n]) => [countryName(x), n])),
