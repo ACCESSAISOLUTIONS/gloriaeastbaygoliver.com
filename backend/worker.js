@@ -22,10 +22,21 @@ async function saltFor(db, day) {
   return (await db.prepare('SELECT salt FROM salts WHERE day=?').bind(day).first()).salt;
 }
 
+// Gloria's own visits never count. Signing in marks the browser (track.js then stays silent) and, for a week at a time,
+// the internet connection it was opened from, which also covers phones and in-app browsers on the same Wi-Fi.
+const network = (req, env) => { const ip = req.headers.get('CF-Connecting-IP') || ''; return sign('network|' + env.DASHBOARD_PASSWORD, ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip); };
+async function markMine(req, env) {
+  const day = dayOf(Date.now()), net = await network(req, env), me = (await sign(await saltFor(env.DB, day), (req.headers.get('CF-Connecting-IP') || '') + '|' + (req.headers.get('User-Agent') || ''))).slice(0, 24);
+  await env.DB.batch([env.DB.prepare('INSERT INTO mine VALUES (?,?) ON CONFLICT(net) DO UPDATE SET until=excluded.until').bind(net, dayOf(Date.now() + 7 * 864e5)),
+    env.DB.prepare('DELETE FROM mine WHERE until<?').bind(day),
+    env.DB.prepare('DELETE FROM clicks WHERE visit IN (SELECT id FROM visits WHERE day=? AND visitor=?)').bind(day, me), env.DB.prepare('DELETE FROM visits WHERE day=? AND visitor=?').bind(day, me)]);
+}
+
 async function collect(req, env) {
   const ua = req.headers.get('User-Agent') || '', text = await req.text();
   if (!SITE.includes(req.headers.get('Origin')) || !ua || BOTS.test(ua) || text.length > 500) return 204;
   let m; try { m = JSON.parse(text); } catch { return 204; }
+  if (env.DASHBOARD_PASSWORD && await env.DB.prepare('SELECT 1 FROM mine WHERE net=? AND until>=?').bind(await network(req, env), dayOf(Date.now())).first()) return 204;
   const day = dayOf(Date.now()), visitor = (await sign(await saltFor(env.DB, day), (req.headers.get('CF-Connecting-IP') || '') + '|' + ua)).slice(0, 24);
   if (m?.t === 'visit' && DEVICES.includes(m.device) && SOURCES.includes(m.source)) {
     const c = req.cf || {}, near = v => v == null ? null : Math.round(v * 10) / 10;
@@ -50,6 +61,7 @@ async function login(req, env) {
   let m = {}; try { m = JSON.parse((await req.text()).slice(0, 500)); } catch {}
   const k = crypto.randomUUID();
   if (!same(await sign(k, String(m.password || '')), await sign(k, env.DASHBOARD_PASSWORD))) return [401, { error: 'That password is not right.' }];
+  await markMine(req, env);
   const until = String(Date.now() + SIGNED_IN);
   return [200, { token: until + '.' + await sign('session|' + env.DASHBOARD_PASSWORD, until) }];
 }
@@ -57,6 +69,7 @@ async function login(req, env) {
 async function visits(req, env, url) {
   const [until, mark] = (req.headers.get('Authorization') || '').replace('Bearer ', '').split('.');
   if (!env.DASHBOARD_PASSWORD || !mark || !(+until > Date.now()) || !same(mark, await sign('session|' + env.DASHBOARD_PASSWORD, until))) return [401, { error: 'Please sign in.' }];
+  await markMine(req, env);
   const from = dayOf(Date.now() - Math.min(Math.max(+url.searchParams.get('days') || 60, 1), 400) * 864e5);
   const [v, c, all] = await env.DB.batch([
     env.DB.prepare('SELECT id,day,device,source,city,region,country,lat,lon,secs FROM visits WHERE day>=? ORDER BY id DESC LIMIT 20000').bind(from),

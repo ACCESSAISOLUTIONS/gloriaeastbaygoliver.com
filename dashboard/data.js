@@ -31,7 +31,7 @@ async function call(path, options = {}) {
 async function signIn(password) { store.set('eg-token', (await call('/login', { method: 'POST', body: JSON.stringify({ password }) })).token); store.set('eg-owner', '1'); }
 async function loadVisits() {
   if (!API) return sampleVisits();
-  const j = await call('/visits?days=180', { headers: { Authorization: 'Bearer ' + (store.get('eg-token') || '') } });
+  const j = await call('/visits?days=180', { headers: { Authorization: 'Bearer ' + (store.get('eg-token') || '') } }); store.set('eg-owner', '1'); // signed in, so this browser is Gloria's
   const by = new Map(j.visits.map(v => [v.id, Object.assign(v, { clicks: [] })])); j.clicks.forEach(c => by.get(c.visit)?.clicks.push([c.label, c.n]));
   return tidy({ today: j.today, visits: j.visits.reverse(), cities: j.cities }); // oldest first
 }
